@@ -49,6 +49,17 @@ data class GeminiError(
     val message: String? = null
 )
 
+@Serializable
+data class GeminiModelsListResponse(
+    val models: List<GeminiModelInfo> = emptyList()
+)
+
+@Serializable
+data class GeminiModelInfo(
+    val name: String = "",
+    val supportedGenerationMethods: List<String> = emptyList()
+)
+
 // --- Groq (OpenAI-compatible) API DTOs ---
 
 @Serializable
@@ -57,7 +68,7 @@ data class GroqRequest(
     val messages: List<GroqMessage>,
     val temperature: Float = 0.4f,
     @SerialName("response_format")
-    val responseFormat: GroqResponseFormat = GroqResponseFormat("json_object")
+    val responseFormat: GroqResponseFormat? = GroqResponseFormat("json_object")
 )
 
 @Serializable
@@ -86,6 +97,17 @@ data class GroqChoice(
 data class GroqError(
     val message: String? = null,
     val type: String? = null
+)
+
+@Serializable
+data class GroqModelsListResponse(
+    val data: List<GroqModelInfo> = emptyList()
+)
+
+@Serializable
+data class GroqModelInfo(
+    val id: String = "",
+    val active: Boolean = true
 )
 
 // --- Strict JSON Parsed AI Output DTOs ---

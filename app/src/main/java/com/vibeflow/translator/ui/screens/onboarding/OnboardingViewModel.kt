@@ -111,6 +111,8 @@ class OnboardingViewModel(
 
             if (state.geminiKey.isNotBlank()) prefsManager.setGeminiApiKey(state.geminiKey)
             if (state.groqKey.isNotBlank()) prefsManager.setGroqApiKey(state.groqKey)
+            geminiRes?.resolvedModel?.let { prefsManager.setGeminiModel(it) }
+            groqRes?.resolvedModel?.let { prefsManager.setGroqModel(it) }
 
             _uiState.update {
                 it.copy(

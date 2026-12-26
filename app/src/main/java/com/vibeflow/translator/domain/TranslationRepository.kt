@@ -123,8 +123,14 @@ class TranslationRepository(
             return AiOperationResult.Success(result)
         }
 
-        // Step 3: Dual AI Engine Call
-        val apiResult = dualAiEngine.translateOutgoing(text, targetLanguage, tone, prefs)
+        // Step 3: Dual AI Engine Call (auto-heals retired model names)
+        val apiResult = dualAiEngine.translateOutgoing(
+            text = text,
+            targetLanguage = targetLanguage,
+            defaultTone = tone,
+            prefs = prefs,
+            onModelResolved = { provider, model -> persistResolvedModel(provider, model) }
+        )
         return apiResult.fold(
             onSuccess = { result ->
                 // Step 4: Save to Room Cache & History
@@ -187,8 +193,13 @@ class TranslationRepository(
             }
         }
 
-        // Step 2: Dual AI Engine Call
-        val apiResult = dualAiEngine.decodeMeaning(text, explainLang, prefs)
+        // Step 2: Dual AI Engine Call (auto-heals retired model names)
+        val apiResult = dualAiEngine.decodeMeaning(
+            text = text,
+            explanationLanguage = explainLang,
+            prefs = prefs,
+            onModelResolved = { provider, model -> persistResolvedModel(provider, model) }
+        )
         return apiResult.fold(
             onSuccess = { result ->
                 if (saveToHistory) {
@@ -215,6 +226,14 @@ class TranslationRepository(
                 )
             }
         )
+    }
+
+    private suspend fun persistResolvedModel(provider: EngineProvider, model: String) {
+        when (provider) {
+            EngineProvider.GEMINI -> prefsManager.setGeminiModel(model)
+            EngineProvider.GROQ -> prefsManager.setGroqModel(model)
+            EngineProvider.CACHE -> Unit
+        }
     }
 
     companion object {

@@ -297,7 +297,7 @@ private fun StepApiKeys(
         ApiKeyEntryCard(
             title = "Gemini API Key",
             badge = "Primary",
-            subtitle = "Default: gemini-2.5-flash (free tier)",
+            subtitle = "Auto-picks best free model (default: gemini-flash-latest)",
             value = geminiKey,
             visible = showGemini,
             verifyResult = geminiVerify,
@@ -313,7 +313,7 @@ private fun StepApiKeys(
         ApiKeyEntryCard(
             title = "Groq API Key",
             badge = "Fast Fallback",
-            subtitle = "Default: llama-3.3-70b-versatile (ultra-fast)",
+            subtitle = "Auto-picks best free model (default: openai/gpt-oss-20b)",
             value = groqKey,
             visible = showGroq,
             verifyResult = groqVerify,

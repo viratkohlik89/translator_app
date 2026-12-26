@@ -102,6 +102,14 @@ fun SettingsScreen(
         }
     }
 
+    LaunchedEffect(verifyState.geminiResult?.resolvedModel) {
+        verifyState.geminiResult?.resolvedModel?.let { geminiModelDraft = it }
+    }
+
+    LaunchedEffect(verifyState.groqResult?.resolvedModel) {
+        verifyState.groqResult?.resolvedModel?.let { groqModelDraft = it }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -138,7 +146,7 @@ fun SettingsScreen(
                         showKey = showGemini,
                         isVerifying = verifyState.isVerifyingGemini,
                         verifyResult = verifyState.geminiResult,
-                        presetLabel = "Reset: gemini-2.5-flash",
+                        presetLabel = "Reset: gemini-flash-latest",
                         onToggleShow = { showGemini = !showGemini },
                         onKeyChange = {
                             geminiKeyDraft = it
@@ -171,7 +179,7 @@ fun SettingsScreen(
                         showKey = showGroq,
                         isVerifying = verifyState.isVerifyingGroq,
                         verifyResult = verifyState.groqResult,
-                        presetLabel = "Ultra-Fast: llama-3.1-8b-instant",
+                        presetLabel = "Alt Free: openai/gpt-oss-120b",
                         onToggleShow = { showGroq = !showGroq },
                         onKeyChange = {
                             groqKeyDraft = it

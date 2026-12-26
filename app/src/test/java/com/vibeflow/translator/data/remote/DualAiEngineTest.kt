@@ -15,6 +15,9 @@ class DualAiEngineTest {
 
     private fun engine(): DualAiEngine = DualAiEngine(
         geminiApi = object : GeminiApiService {
+            override suspend fun listModels(apiKey: String): GeminiModelsListResponse =
+                GeminiModelsListResponse()
+
             override suspend fun generateContent(
                 model: String,
                 apiKey: String,
@@ -22,6 +25,9 @@ class DualAiEngineTest {
             ): GeminiResponse = error("Not used in parsing test")
         },
         groqApi = object : GroqApiService {
+            override suspend fun listModels(authorization: String): GroqModelsListResponse =
+                GroqModelsListResponse()
+
             override suspend fun createChatCompletion(
                 authorization: String,
                 request: GroqRequest
@@ -66,5 +72,38 @@ class DualAiEngineTest {
         assertEquals("Pakka sach hai", parsed.naturalMeaning)
         assertEquals(1, parsed.smartReplies.size)
         assertEquals("Chill", parsed.smartReplies.first().label)
+    }
+
+    @Test
+    fun ranksGeminiModelsPreferringFreeFlashVariants() {
+        val models = listOf(
+            GeminiModelInfo("models/text-embedding-004", listOf("embedContent")),
+            GeminiModelInfo("models/gemini-3.6-flash", listOf("generateContent")),
+            GeminiModelInfo("models/gemini-3.5-flash-lite", listOf("generateContent")),
+            GeminiModelInfo("models/gemini-flash-latest", listOf("generateContent")),
+            GeminiModelInfo("models/gemini-2.5-flash-tts", listOf("generateContent"))
+        )
+        val ranked = engine().rankGeminiModels(models)
+        assertEquals(
+            listOf("gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.6-flash"),
+            ranked
+        )
+    }
+
+    @Test
+    fun ranksGroqModelsExcludingAudioAndGuardModels() {
+        val models = listOf(
+            GroqModelInfo("whisper-large-v3-turbo", active = true),
+            GroqModelInfo("openai/gpt-oss-safeguard-20b", active = true),
+            GroqModelInfo("openai/gpt-oss-120b", active = true),
+            GroqModelInfo("openai/gpt-oss-20b", active = true),
+            GroqModelInfo("qwen/qwen3.8-27b", active = true),
+            GroqModelInfo("inactive-model", active = false)
+        )
+        val ranked = engine().rankGroqModels(models)
+        assertEquals(
+            listOf("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
+            ranked
+        )
     }
 }

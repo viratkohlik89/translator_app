@@ -133,7 +133,8 @@ data class KeyVerifyResult(
     val provider: EngineProvider,
     val success: Boolean,
     val latencyMs: Long,
-    val message: String
+    val message: String,
+    val resolvedModel: String? = null
 )
 
 data class UserPreferences(
@@ -158,9 +159,9 @@ data class UserPreferences(
     val hasAnyApiKey: Boolean get() = geminiApiKey.isNotBlank() || groqApiKey.isNotBlank()
 
     companion object {
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-        const val DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
-        const val GROQ_FAST_MODEL = "llama-3.1-8b-instant"
+        const val DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+        const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
+        const val GROQ_FAST_MODEL = "openai/gpt-oss-120b"
 
         val DEFAULT_CHAT_PACKAGES = setOf(
             "com.whatsapp",

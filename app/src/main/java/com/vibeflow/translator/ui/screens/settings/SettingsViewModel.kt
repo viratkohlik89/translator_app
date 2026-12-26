@@ -76,6 +76,9 @@ class SettingsViewModel(
             prefsManager.setGeminiModel(model)
             _verifyState.update { it.copy(isVerifyingGemini = true, geminiResult = null) }
             val result = dualAiEngine.verifyApiKey(EngineProvider.GEMINI, key, model)
+            if (result.success && !result.resolvedModel.isNullOrBlank()) {
+                prefsManager.setGeminiModel(result.resolvedModel)
+            }
             _verifyState.update { it.copy(isVerifyingGemini = false, geminiResult = result) }
         }
     }
@@ -86,6 +89,9 @@ class SettingsViewModel(
             prefsManager.setGroqModel(model)
             _verifyState.update { it.copy(isVerifyingGroq = true, groqResult = null) }
             val result = dualAiEngine.verifyApiKey(EngineProvider.GROQ, key, model)
+            if (result.success && !result.resolvedModel.isNullOrBlank()) {
+                prefsManager.setGroqModel(result.resolvedModel)
+            }
             _verifyState.update { it.copy(isVerifyingGroq = false, groqResult = result) }
         }
     }
