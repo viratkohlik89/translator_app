@@ -53,7 +53,7 @@ class ProcessTextActivity : ComponentActivity() {
     private var isLoading by mutableStateOf(false)
     private var result by mutableStateOf<AiOperationResult<MeaningResult>?>(null)
     private var awaitingClipboardFocus by mutableStateOf(false)
-    private var visible by mutableStateOf(false)
+    private var isModalVisible by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +62,7 @@ class ProcessTextActivity : ComponentActivity() {
 
         setContent {
             val haptic = LocalHapticFeedback.current
-            LaunchedEffect(Unit) { visible = true }
+            LaunchedEffect(Unit) { isModalVisible = true }
 
             VibeFlowTheme(updateSystemBars = false) {
                 Box(
@@ -79,7 +79,7 @@ class ProcessTextActivity : ComponentActivity() {
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     AnimatedVisibility(
-                        visible = visible,
+                        visible = isModalVisible,
                         enter = fadeIn() + scaleIn(initialScale = 0.94f),
                         exit = fadeOut() + scaleOut(targetScale = 0.94f)
                     ) {
@@ -190,7 +190,7 @@ class ProcessTextActivity : ComponentActivity() {
     }
 
     private fun finishWithFade() {
-        visible = false
+        isModalVisible = false
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, android.R.anim.fade_out)
