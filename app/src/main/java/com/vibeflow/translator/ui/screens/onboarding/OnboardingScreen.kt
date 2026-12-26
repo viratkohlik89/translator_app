@@ -297,7 +297,7 @@ private fun StepApiKeys(
         ApiKeyEntryCard(
             title = "Gemini API Key",
             badge = "Primary",
-            subtitle = "Auto-picks best free model (default: gemini-flash-latest)",
+            subtitle = "Auto-picks best free model (default: gemini-flash-lite-latest)",
             value = geminiKey,
             visible = showGemini,
             verifyResult = geminiVerify,

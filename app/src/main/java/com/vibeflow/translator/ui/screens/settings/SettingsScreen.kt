@@ -146,7 +146,7 @@ fun SettingsScreen(
                         showKey = showGemini,
                         isVerifying = verifyState.isVerifyingGemini,
                         verifyResult = verifyState.geminiResult,
-                        presetLabel = "Reset: gemini-flash-latest",
+                        presetLabel = "Reset: gemini-flash-lite-latest",
                         onToggleShow = { showGemini = !showGemini },
                         onKeyChange = {
                             geminiKeyDraft = it

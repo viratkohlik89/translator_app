@@ -159,7 +159,7 @@ data class UserPreferences(
     val hasAnyApiKey: Boolean get() = geminiApiKey.isNotBlank() || groqApiKey.isNotBlank()
 
     companion object {
-        const val DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+        const val DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest"
         const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
         const val GROQ_FAST_MODEL = "openai/gpt-oss-120b"
 

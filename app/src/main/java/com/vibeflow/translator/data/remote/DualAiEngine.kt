@@ -23,6 +23,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /**
  * Dual-API AI engine supporting Gemini + Groq with automatic fallback,
@@ -259,7 +262,7 @@ class DualAiEngine(
         } catch (ex: Exception) {
             if (ex is CancellationException && ex !is TimeoutCancellationException) throw ex
             lastError = ex
-            if (!isModelUnavailableError(ex)) {
+            if (!isModelUnavailableError(ex) && ex !is SocketTimeoutException) {
                 throw ex
             }
         }
@@ -411,13 +414,14 @@ class DualAiEngine(
             .sortedBy { id ->
                 val lower = id.lowercase()
                 when {
-                    lower == "gemini-flash-latest" -> 0
+                    lower == "gemini-flash-lite-latest" -> 0
                     lower == "gemini-3.5-flash-lite" -> 1
                     lower.contains("flash-lite") && !lower.contains("exp") -> 2
-                    lower.contains("flash") && !lower.contains("exp") && !lower.contains("preview") && !lower.contains("thinking") -> 3
-                    lower.contains("flash") && !lower.contains("thinking") -> 4
-                    lower.contains("pro") && !lower.contains("exp") -> 5
-                    else -> 6
+                    lower == "gemini-flash-latest" -> 3
+                    lower.contains("flash") && !lower.contains("exp") && !lower.contains("preview") && !lower.contains("thinking") -> 4
+                    lower.contains("flash") && !lower.contains("thinking") -> 5
+                    lower.contains("pro") && !lower.contains("exp") -> 6
+                    else -> 7
                 }
             }
     }
@@ -449,18 +453,19 @@ class DualAiEngine(
     }
 
     private fun isModelUnavailableError(ex: Exception): Boolean {
-        if (ex !is HttpException) return false
-        if (ex.code() == 404) return true
-        if (ex.code() == 400) {
-            val body = readErrorBody(ex).lowercase()
-            return body.contains("model") && (
-                body.contains("not found") ||
-                    body.contains("does not exist") ||
-                    body.contains("decommission") ||
-                    body.contains("deprecated") ||
-                    body.contains("not supported") ||
-                    body.contains("no longer available")
-                )
+        if (ex is HttpException) {
+            if (ex.code() == 404) return true
+            if (ex.code() == 400) {
+                val body = readErrorBody(ex).lowercase()
+                return body.contains("model") && (
+                    body.contains("not found") ||
+                        body.contains("does not exist") ||
+                        body.contains("decommission") ||
+                        body.contains("deprecated") ||
+                        body.contains("not supported") ||
+                        body.contains("no longer available")
+                    )
+            }
         }
         return false
     }
@@ -596,8 +601,10 @@ class DualAiEngine(
                     else -> "${provider.displayName}: ${detail ?: "HTTP ${ex.code()}"}"
                 }
             }
-            is TimeoutCancellationException -> "${provider.displayName}: Timed out"
-            is IOException -> "${provider.displayName}: Network error"
+            is TimeoutCancellationException, is SocketTimeoutException -> "${provider.displayName}: Timed out (slow response or connection)"
+            is UnknownHostException -> "${provider.displayName}: No internet / DNS error"
+            is SSLException -> "${provider.displayName}: SSL error (${ex.message?.take(60) ?: "handshake failed"})"
+            is IOException -> "${provider.displayName}: Network error (${ex.message?.take(60) ?: ex.javaClass.simpleName})"
             is kotlinx.serialization.SerializationException -> "${provider.displayName}: Malformed JSON response"
             else -> "${provider.displayName}: ${ex.message ?: "Unexpected error"}"
         }
@@ -606,17 +613,17 @@ class DualAiEngine(
     class MissingApiKeyException(message: String) : Exception(message)
 
     companion object {
-        const val REQUEST_TIMEOUT_MS = 6_000L
-        const val VERIFY_TIMEOUT_MS = 12_000L
+        const val REQUEST_TIMEOUT_MS = 10_000L
+        const val VERIFY_TIMEOUT_MS = 25_000L
         const val COOLDOWN_DURATION_MS = 60_000L
         private const val MAX_FALLBACK_MODELS = 4
 
         val GEMINI_FALLBACK_MODELS = listOf(
-            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
             "gemini-3.5-flash-lite",
+            "gemini-flash-latest",
             "gemini-3.6-flash",
-            "gemini-2.5-flash",
-            "gemini-2.0-flash"
+            "gemini-2.5-flash"
         )
 
         val GROQ_FALLBACK_MODELS = listOf(
