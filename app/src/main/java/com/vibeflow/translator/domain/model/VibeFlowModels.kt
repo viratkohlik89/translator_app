@@ -95,7 +95,8 @@ data class TranslationResult(
     val tones: ToneVariants,
     val engineUsed: EngineProvider,
     val latencyMs: Long,
-    val fromCache: Boolean
+    val fromCache: Boolean,
+    val isEcoResult: Boolean = false
 )
 
 data class MeaningResult(
@@ -148,6 +149,7 @@ data class UserPreferences(
     val targetLanguage: String = "English",
     val explanationLanguage: ExplanationLanguage = ExplanationLanguage.HINGLISH,
     val privacyShieldEnabled: Boolean = true,
+    val ecoModeEnabled: Boolean = true,
     val bubbleEnabled: Boolean = false,
     val bubbleSize: BubbleSizePreset = BubbleSizePreset.MEDIUM,
     val bubbleIdleOpacity: Float = 0.45f,

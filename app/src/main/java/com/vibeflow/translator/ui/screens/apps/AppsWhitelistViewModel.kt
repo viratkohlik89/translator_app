@@ -91,6 +91,10 @@ class AppsWhitelistViewModel(
         viewModelScope.launch { prefsManager.setPrivacyShieldEnabled(enabled) }
     }
 
+    fun setEcoModeEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsManager.setEcoModeEnabled(enabled) }
+    }
+
     class Factory(
         private val prefsManager: SecurePrefsManager,
         private val appsRepository: InstalledAppsRepository

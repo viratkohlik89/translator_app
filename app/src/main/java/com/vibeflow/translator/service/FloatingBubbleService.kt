@@ -490,9 +490,10 @@ class FloatingBubbleService : Service() {
                         showActionBar(
                             ActionBarState.ToneBar(
                                 activeTone = currentPrefs.defaultTone,
-                                engineBadge = result.engineUsed.displayName
+                                engineBadge = if (result.fromCache) "Cache • 0ms" else "Eco • ${result.engineUsed.displayName}",
+                                isEcoMode = result.isEcoResult
                             ),
-                            autoHideMs = 4_500L
+                            autoHideMs = if (result.isEcoResult) 3_500L else 4_500L
                         )
                     } else {
                         triggerPulse(success = false)

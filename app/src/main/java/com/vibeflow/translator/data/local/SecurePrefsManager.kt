@@ -53,6 +53,7 @@ class SecurePrefsManager(private val context: Context) {
         val TARGET_LANGUAGE = stringPreferencesKey("target_language")
         val EXPLANATION_LANGUAGE = stringPreferencesKey("explanation_language")
         val PRIVACY_SHIELD = booleanPreferencesKey("privacy_shield")
+        val ECO_MODE_ENABLED = booleanPreferencesKey("eco_mode_enabled")
         val BUBBLE_ENABLED = booleanPreferencesKey("bubble_enabled")
         val BUBBLE_SIZE = stringPreferencesKey("bubble_size")
         val BUBBLE_IDLE_OPACITY = floatPreferencesKey("bubble_idle_opacity")
@@ -83,6 +84,7 @@ class SecurePrefsManager(private val context: Context) {
                     ExplanationLanguage.HINGLISH
                 ),
                 privacyShieldEnabled = prefs[Keys.PRIVACY_SHIELD] ?: true,
+                ecoModeEnabled = prefs[Keys.ECO_MODE_ENABLED] ?: true,
                 bubbleEnabled = prefs[Keys.BUBBLE_ENABLED] ?: false,
                 bubbleSize = enumOrDefault(prefs[Keys.BUBBLE_SIZE], BubbleSizePreset.MEDIUM),
                 bubbleIdleOpacity = (prefs[Keys.BUBBLE_IDLE_OPACITY] ?: 0.45f).coerceIn(0.25f, 0.90f),
@@ -142,6 +144,10 @@ class SecurePrefsManager(private val context: Context) {
 
     suspend fun setPrivacyShieldEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.PRIVACY_SHIELD] = enabled }
+    }
+
+    suspend fun setEcoModeEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.ECO_MODE_ENABLED] = enabled }
     }
 
     suspend fun setBubbleEnabled(enabled: Boolean) {

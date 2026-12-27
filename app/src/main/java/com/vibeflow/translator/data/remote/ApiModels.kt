@@ -29,7 +29,8 @@ data class GeminiPart(
 @Serializable
 data class GeminiGenerationConfig(
     val temperature: Float = 0.4f,
-    val responseMimeType: String = "application/json"
+    val responseMimeType: String = "application/json",
+    val maxOutputTokens: Int? = null
 )
 
 @Serializable
@@ -68,7 +69,11 @@ data class GroqRequest(
     val messages: List<GroqMessage>,
     val temperature: Float = 0.4f,
     @SerialName("response_format")
-    val responseFormat: GroqResponseFormat? = GroqResponseFormat("json_object")
+    val responseFormat: GroqResponseFormat? = GroqResponseFormat("json_object"),
+    @SerialName("max_tokens")
+    val maxTokens: Int? = null,
+    @SerialName("reasoning_effort")
+    val reasoningEffort: String? = null
 )
 
 @Serializable
@@ -110,10 +115,18 @@ data class GroqModelInfo(
     val active: Boolean = true
 )
 
-// --- Strict JSON Parsed AI Output DTOs ---
+// --- Compact & Legacy-Compatible Parsed AI Output DTOs ---
 
 @Serializable
 data class ParsedTranslationJson(
+    // Compact single-tone / multi-tone keys
+    val d: String? = null,
+    val t: String? = null,
+    val c: String? = null,
+    val p: String? = null,
+    val s: String? = null,
+    val w: String? = null,
+    // Legacy full-key fallback
     @SerialName("detected_language")
     val detectedLanguage: String = "Auto",
     @SerialName("primary_translation")
@@ -122,7 +135,20 @@ data class ParsedTranslationJson(
 )
 
 @Serializable
+data class CompactSmartReply(
+    val l: String = "",
+    val t: String = ""
+)
+
+@Serializable
 data class ParsedMeaningJson(
+    // Compact keys
+    val d: String? = null,
+    val m: String? = null,
+    val s: String? = null,
+    val v: String? = null,
+    val r: List<CompactSmartReply>? = null,
+    // Legacy full-key fallback
     @SerialName("detected_language")
     val detectedLanguage: String = "Auto",
     @SerialName("natural_meaning")

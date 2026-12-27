@@ -110,13 +110,17 @@ fun MeaningModalCard(
                             bg = Color(0xFF1F1F2B),
                             fg = Color(0xFFE4E4E7)
                         )
-                        val engineColor = if (result.data.engineUsed == EngineProvider.GROQ) {
-                            CrispEmerald
+                        val engineColor = when (result.data.engineUsed) {
+                            EngineProvider.GROQ, EngineProvider.CACHE -> CrispEmerald
+                            EngineProvider.GEMINI -> ElectricIndigo
+                        }
+                        val badgeLabel = if (result.data.engineUsed == EngineProvider.CACHE) {
+                            "Cache • 0ms"
                         } else {
-                            ElectricIndigo
+                            "${result.data.engineUsed.displayName} • ${result.data.latencyMs}ms"
                         }
                         ModalBadge(
-                            text = "${result.data.engineUsed.displayName} • ${result.data.latencyMs}ms",
+                            text = badgeLabel,
                             bg = engineColor.copy(alpha = 0.16f),
                             fg = engineColor,
                             tabular = true

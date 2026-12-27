@@ -28,9 +28,12 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 /**
- * Dual-API AI engine supporting Gemini + Groq with automatic fallback,
- * live model auto-discovery on HTTP 404/retired models, 6-second per-attempt timeout,
- * 60-second in-memory cooldown circuit breaker, and resilient fence-stripping JSON parser.
+ * Dual-API AI engine supporting Gemini + Groq with:
+ * - Ultra-compact prompts + Eco 1-tone mode + output token caps
+ * - Low reasoning effort on Groq gpt-oss models (with safe retry)
+ * - Live /models auto-discovery on HTTP 404/timeout
+ * - 60-second in-memory cooldown circuit breaker
+ * - Resilient markdown-fence stripping & compact/legacy JSON parser
  */
 class DualAiEngine(
     private val geminiApi: GeminiApiService,
@@ -44,10 +47,17 @@ class DualAiEngine(
         text: String,
         targetLanguage: String,
         defaultTone: TranslationTone,
+        ecoMode: Boolean,
         prefs: UserPreferences,
         onModelResolved: (suspend (EngineProvider, String) -> Unit)? = null
     ): Result<TranslationResult> {
-        val systemPrompt = PromptTemplates.outgoingTranslateSystemPrompt(targetLanguage, defaultTone)
+        val systemPrompt = if (ecoMode) {
+            PromptTemplates.ecoTranslateSystemPrompt(targetLanguage, defaultTone)
+        } else {
+            PromptTemplates.outgoingTranslateSystemPrompt(targetLanguage)
+        }
+        val maxTokens = if (ecoMode) MAX_TOKENS_ECO else MAX_TOKENS_MULTI_TONE
+
         return executeWithRouting(prefs) { provider ->
             val start = System.currentTimeMillis()
             val (rawJson, _) = callProviderWithAutoDiscovery(
@@ -56,7 +66,8 @@ class DualAiEngine(
                 userText = text,
                 apiKey = if (provider == EngineProvider.GEMINI) prefs.geminiApiKey else prefs.groqApiKey,
                 preferredModel = if (provider == EngineProvider.GEMINI) prefs.geminiModel else prefs.groqModel,
-                temperature = 0.4f,
+                temperature = 0.35f,
+                maxTokens = maxTokens,
                 onModelResolved = onModelResolved
             )
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
@@ -66,15 +77,11 @@ class DualAiEngine(
                 targetLanguage = targetLanguage,
                 detectedLanguage = parsed.detectedLanguage.ifBlank { "Auto" },
                 primaryTranslation = parsed.primaryTranslation,
-                tones = parsed.tones ?: ToneVariants(
-                    casual = parsed.primaryTranslation,
-                    polite = parsed.primaryTranslation,
-                    shortSlang = parsed.primaryTranslation,
-                    warm = parsed.primaryTranslation
-                ),
+                tones = parsed.tones,
                 engineUsed = provider,
                 latencyMs = latency,
-                fromCache = false
+                fromCache = false,
+                isEcoResult = ecoMode
             )
         }
     }
@@ -94,7 +101,8 @@ class DualAiEngine(
                 userText = text,
                 apiKey = if (provider == EngineProvider.GEMINI) prefs.geminiApiKey else prefs.groqApiKey,
                 preferredModel = if (provider == EngineProvider.GEMINI) prefs.geminiModel else prefs.groqModel,
-                temperature = 0.4f,
+                temperature = 0.35f,
+                maxTokens = MAX_TOKENS_MEANING,
                 onModelResolved = onModelResolved
             )
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
@@ -104,15 +112,9 @@ class DualAiEngine(
                 explanationLanguage = explanationLanguage.label,
                 detectedLanguage = parsed.detectedLanguage.ifBlank { "Auto" },
                 naturalMeaning = parsed.naturalMeaning,
-                slangNote = parsed.slangNote?.takeIf {
-                    it.isNotBlank() && !it.equals("null", ignoreCase = true)
-                },
-                detectedVibe = parsed.detectedVibe?.takeIf {
-                    it.isNotBlank() && !it.equals("null", ignoreCase = true)
-                },
-                smartReplies = parsed.smartReplies
-                    .filter { it.label.isNotBlank() && it.text.isNotBlank() }
-                    .take(3),
+                slangNote = parsed.slangNote,
+                detectedVibe = parsed.detectedVibe,
+                smartReplies = parsed.smartReplies,
                 engineUsed = provider,
                 latencyMs = latency
             )
@@ -138,10 +140,11 @@ class DualAiEngine(
                 callProviderWithAutoDiscovery(
                     provider = provider,
                     systemPrompt = PromptTemplates.verifyPingSystemPrompt,
-                    userText = "Reply with JSON: {\"ok\": true}",
+                    userText = "JSON:{\"ok\":1}",
                     apiKey = trimmedKey,
                     preferredModel = cleanModel,
                     temperature = 0f,
+                    maxTokens = MAX_TOKENS_VERIFY,
                     onModelResolved = null
                 )
             }
@@ -232,11 +235,6 @@ class DualAiEngine(
         }
     }
 
-    /**
-     * Calls the configured model first. If the provider rejects it with HTTP 404 (or a
-     * model-not-found / decommissioned error), automatically queries the live `/models`
-     * endpoint for that exact API key, ranks compatible free-tier models, and retries.
-     */
     private suspend fun callProviderWithAutoDiscovery(
         provider: EngineProvider,
         systemPrompt: String,
@@ -244,6 +242,7 @@ class DualAiEngine(
         apiKey: String,
         preferredModel: String,
         temperature: Float,
+        maxTokens: Int,
         onModelResolved: (suspend (EngineProvider, String) -> Unit)?
     ): Pair<String, String> {
         val trimmedKey = apiKey.trim()
@@ -257,7 +256,7 @@ class DualAiEngine(
 
         try {
             tried.add(initialModel)
-            val text = callSingleModel(provider, trimmedKey, initialModel, systemPrompt, userText, temperature)
+            val text = callSingleModel(provider, trimmedKey, initialModel, systemPrompt, userText, temperature, maxTokens)
             return text to initialModel
         } catch (ex: Exception) {
             if (ex is CancellationException && ex !is TimeoutCancellationException) throw ex
@@ -267,7 +266,6 @@ class DualAiEngine(
             }
         }
 
-        // Discover live active models for this exact API key, plus static fallback aliases.
         val discovered = discoverCandidateModels(provider, trimmedKey)
             .filter { it !in tried }
             .take(MAX_FALLBACK_MODELS)
@@ -275,13 +273,12 @@ class DualAiEngine(
         for (candidate in discovered) {
             tried.add(candidate)
             try {
-                val text = callSingleModel(provider, trimmedKey, candidate, systemPrompt, userText, temperature)
+                val text = callSingleModel(provider, trimmedKey, candidate, systemPrompt, userText, temperature, maxTokens)
                 onModelResolved?.invoke(provider, candidate)
                 return text to candidate
             } catch (ex: Exception) {
                 if (ex is CancellationException && ex !is TimeoutCancellationException) throw ex
                 lastError = ex
-                // Stop retrying if it's an auth error rather than a model mismatch.
                 if (ex is HttpException && (ex.code() == 401 || ex.code() == 403)) {
                     throw ex
                 }
@@ -297,7 +294,8 @@ class DualAiEngine(
         model: String,
         systemPrompt: String,
         userText: String,
-        temperature: Float
+        temperature: Float,
+        maxTokens: Int
     ): String {
         return when (provider) {
             EngineProvider.GEMINI -> {
@@ -311,7 +309,8 @@ class DualAiEngine(
                         ),
                         generationConfig = GeminiGenerationConfig(
                             temperature = temperature,
-                            responseMimeType = "application/json"
+                            responseMimeType = "application/json",
+                            maxOutputTokens = maxTokens
                         )
                     )
                 )
@@ -327,28 +326,29 @@ class DualAiEngine(
                     GroqMessage(role = "system", content = systemPrompt),
                     GroqMessage(role = "user", content = userText)
                 )
+                // Minimize hidden reasoning tokens on gpt-oss models to save free-tier quota.
+                val initialReasoningEffort = if (model.lowercase().contains("gpt-oss")) "low" else null
+                val request = GroqRequest(
+                    model = model,
+                    messages = messages,
+                    temperature = temperature,
+                    responseFormat = GroqResponseFormat("json_object"),
+                    maxTokens = maxTokens,
+                    reasoningEffort = initialReasoningEffort
+                )
                 val response = try {
-                    groqApi.createChatCompletion(
-                        authorization = auth,
-                        request = GroqRequest(
-                            model = model,
-                            messages = messages,
-                            temperature = temperature,
-                            responseFormat = GroqResponseFormat("json_object")
-                        )
-                    )
+                    groqApi.createChatCompletion(authorization = auth, request = request)
                 } catch (ex: HttpException) {
-                    // Some free-tier/reasoning models reject strict json_object; retry cleanly without it.
                     if (ex.code() == 400) {
                         val bodyText = readErrorBody(ex).lowercase()
-                        if (bodyText.contains("response_format") || bodyText.contains("json_object") || bodyText.contains("json mode")) {
+                        val dropFormat = bodyText.contains("response_format") || bodyText.contains("json_object") || bodyText.contains("json mode")
+                        val dropReasoning = bodyText.contains("reasoning_effort")
+                        if (dropFormat || dropReasoning) {
                             groqApi.createChatCompletion(
                                 authorization = auth,
-                                request = GroqRequest(
-                                    model = model,
-                                    messages = messages,
-                                    temperature = temperature,
-                                    responseFormat = null
+                                request = request.copy(
+                                    responseFormat = if (dropFormat) null else request.responseFormat,
+                                    reasoningEffort = if (dropReasoning) null else request.reasoningEffort
                                 )
                             )
                         } else {
@@ -371,16 +371,8 @@ class DualAiEngine(
     private suspend fun discoverCandidateModels(provider: EngineProvider, apiKey: String): List<String> {
         val live = try {
             when (provider) {
-                EngineProvider.GEMINI -> {
-                    val list = geminiApi.listModels(apiKey)
-                    rankGeminiModels(list.models)
-                }
-
-                EngineProvider.GROQ -> {
-                    val list = groqApi.listModels("Bearer $apiKey")
-                    rankGroqModels(list.data)
-                }
-
+                EngineProvider.GEMINI -> rankGeminiModels(geminiApi.listModels(apiKey).models)
+                EngineProvider.GROQ -> rankGroqModels(groqApi.listModels("Bearer $apiKey").data)
                 EngineProvider.CACHE -> emptyList()
             }
         } catch (_: Exception) {
@@ -470,34 +462,73 @@ class DualAiEngine(
         return false
     }
 
-    private fun parseTranslation(rawText: String, defaultTone: TranslationTone): ParsedTranslationJson {
+    internal data class NormalizedTranslation(
+        val detectedLanguage: String,
+        val primaryTranslation: String,
+        val tones: ToneVariants
+    )
+
+    internal data class NormalizedMeaning(
+        val detectedLanguage: String,
+        val naturalMeaning: String,
+        val slangNote: String?,
+        val detectedVibe: String?,
+        val smartReplies: List<SmartReply>
+    )
+
+    internal fun parseTranslation(rawText: String, defaultTone: TranslationTone): NormalizedTranslation {
         val cleaned = extractJsonObject(rawText)
         val parsed = json.decodeFromString(ParsedTranslationJson.serializer(), cleaned)
-        val primary = parsed.primaryTranslation.ifBlank {
-            parsed.tones?.get(defaultTone).orEmpty()
+        val lang = parsed.d?.takeIf { it.isNotBlank() }
+            ?: parsed.detectedLanguage.ifBlank { "Auto" }
+
+        val single = parsed.t?.takeIf { it.isNotBlank() }
+            ?: parsed.primaryTranslation.takeIf { it.isNotBlank() }
+
+        val c = parsed.c?.takeIf { it.isNotBlank() } ?: parsed.tones?.casual?.takeIf { it.isNotBlank() }
+        val p = parsed.p?.takeIf { it.isNotBlank() } ?: parsed.tones?.polite?.takeIf { it.isNotBlank() }
+        val s = parsed.s?.takeIf { it.isNotBlank() } ?: parsed.tones?.shortSlang?.takeIf { it.isNotBlank() }
+        val w = parsed.w?.takeIf { it.isNotBlank() } ?: parsed.tones?.warm?.takeIf { it.isNotBlank() }
+
+        val fallback = single ?: listOfNotNull(c, p, s, w).firstOrNull()
+            ?: throw IllegalStateException("AI returned empty translation JSON")
+
+        val safeTones = ToneVariants(
+            casual = c ?: fallback,
+            polite = p ?: fallback,
+            shortSlang = s ?: fallback,
+            warm = w ?: fallback
+        )
+        val primary = if (single != null && c == null && p == null && s == null && w == null) {
+            single
+        } else {
+            safeTones.get(defaultTone)
         }
-        if (primary.isBlank()) {
-            throw IllegalStateException("AI returned empty translation JSON")
-        }
-        val safeTones = parsed.tones?.let { t ->
-            ToneVariants(
-                casual = t.casual.ifBlank { primary },
-                polite = t.polite.ifBlank { primary },
-                shortSlang = t.shortSlang.ifBlank { primary },
-                warm = t.warm.ifBlank { primary }
-            )
-        } ?: ToneVariants(primary, primary, primary, primary)
-        return parsed.copy(primaryTranslation = primary, tones = safeTones)
+        return NormalizedTranslation(
+            detectedLanguage = lang,
+            primaryTranslation = primary,
+            tones = safeTones
+        )
     }
 
-    private fun parseMeaning(rawText: String): ParsedMeaningJson {
+    internal fun parseMeaning(rawText: String): NormalizedMeaning {
         val cleaned = extractJsonObject(rawText)
         val parsed = json.decodeFromString(ParsedMeaningJson.serializer(), cleaned)
-        if (parsed.naturalMeaning.isBlank()) {
-            throw IllegalStateException("AI returned empty meaning JSON")
+        val lang = parsed.d?.takeIf { it.isNotBlank() }
+            ?: parsed.detectedLanguage.ifBlank { "Auto" }
+        val meaning = parsed.m?.takeIf { it.isNotBlank() }
+            ?: parsed.naturalMeaning.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("AI returned empty meaning JSON")
+        val slang = (parsed.s ?: parsed.slangNote)?.takeIf {
+            it.isNotBlank() && !it.equals("null", ignoreCase = true)
         }
-        val safeReplies = parsed.smartReplies
+        val vibe = (parsed.v ?: parsed.detectedVibe)?.takeIf {
+            it.isNotBlank() && !it.equals("null", ignoreCase = true)
+        }
+        val compactReplies = parsed.r?.map { SmartReply(it.l.trim(), it.t.trim()) }
+        val replies = (compactReplies ?: parsed.smartReplies)
             .filter { it.label.isNotBlank() && it.text.isNotBlank() }
+            .take(3)
             .ifEmpty {
                 listOf(
                     SmartReply("Chill", "Got it, thanks!"),
@@ -505,13 +536,15 @@ class DualAiEngine(
                     SmartReply("Short", "Okay!")
                 )
             }
-        return parsed.copy(smartReplies = safeReplies)
+        return NormalizedMeaning(
+            detectedLanguage = lang,
+            naturalMeaning = meaning,
+            slangNote = slang,
+            detectedVibe = vibe,
+            smartReplies = replies
+        )
     }
 
-    /**
-     * Strips accidental markdown code fences (```json ... ```) and extracts the outer JSON object
-     * so minor LLM formatting quirks never crash kotlinx.serialization.
-     */
     internal fun extractJsonObject(raw: String): String {
         var text = raw.trim()
         if (text.startsWith("```")) {
@@ -617,6 +650,12 @@ class DualAiEngine(
         const val VERIFY_TIMEOUT_MS = 25_000L
         const val COOLDOWN_DURATION_MS = 60_000L
         private const val MAX_FALLBACK_MODELS = 4
+
+        // Token caps protect free-tier daily quotas while leaving brief headroom for OSS reasoning.
+        const val MAX_TOKENS_ECO = 160
+        const val MAX_TOKENS_MULTI_TONE = 320
+        const val MAX_TOKENS_MEANING = 380
+        const val MAX_TOKENS_VERIFY = 64
 
         val GEMINI_FALLBACK_MODELS = listOf(
             "gemini-flash-lite-latest",

@@ -35,7 +35,8 @@ import com.vibeflow.translator.ui.theme.WarmAmber
 sealed class ActionBarState {
     data class ToneBar(
         val activeTone: TranslationTone,
-        val engineBadge: String
+        val engineBadge: String,
+        val isEcoMode: Boolean = false
     ) : ActionBarState()
 
     data class StatusPill(
@@ -66,25 +67,35 @@ fun PostTranslateActionBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf(
-                    TranslationTone.CASUAL,
-                    TranslationTone.POLITE,
-                    TranslationTone.SHORT_SLANG
-                ).forEach { tone ->
-                    val selected = tone == state.activeTone
-                    Box(
-                        modifier = Modifier
-                            .clip(pillShape)
-                            .background(if (selected) ElectricIndigo else Color(0xFF1F1F29))
-                            .clickable { onSelectTone(tone) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = tone.label,
-                            color = if (selected) Color.White else Color(0xFFD4D4D8),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                if (state.isEcoMode) {
+                    Text(
+                        text = state.engineBadge,
+                        color = Color(0xFF10B981),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp, end = 4.dp)
+                    )
+                } else {
+                    listOf(
+                        TranslationTone.CASUAL,
+                        TranslationTone.POLITE,
+                        TranslationTone.SHORT_SLANG
+                    ).forEach { tone ->
+                        val selected = tone == state.activeTone
+                        Box(
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .background(if (selected) ElectricIndigo else Color(0xFF1F1F29))
+                                .clickable { onSelectTone(tone) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = tone.label,
+                                color = if (selected) Color.White else Color(0xFFD4D4D8),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
                 Box(

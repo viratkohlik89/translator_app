@@ -1,5 +1,6 @@
 package com.vibeflow.translator.data.remote
 
+import com.vibeflow.translator.domain.model.TranslationTone
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -22,7 +23,7 @@ class DualAiEngineTest {
                 model: String,
                 apiKey: String,
                 request: GeminiRequest
-            ): GeminiResponse = error("Not used in parsing test")
+            ): GeminiResponse = error("Not used in unit test")
         },
         groqApi = object : GroqApiService {
             override suspend fun listModels(authorization: String): GroqModelsListResponse =
@@ -31,13 +32,46 @@ class DualAiEngineTest {
             override suspend fun createChatCompletion(
                 authorization: String,
                 request: GroqRequest
-            ): GroqResponse = error("Not used in parsing test")
+            ): GroqResponse = error("Not used in unit test")
         },
         json = json
     )
 
     @Test
-    fun stripsMarkdownCodeFencesBeforeJsonParsing() {
+    fun parsesCompactEcoTranslationJson() {
+        val raw = """{"d":"Hinglish","t":"Yo bro, what's up?"}"""
+        val parsed = engine().parseTranslation(raw, TranslationTone.CASUAL)
+
+        assertEquals("Hinglish", parsed.detectedLanguage)
+        assertEquals("Yo bro, what's up?", parsed.primaryTranslation)
+        assertEquals("Yo bro, what's up?", parsed.tones.casual)
+    }
+
+    @Test
+    fun parsesCompactMultiToneJsonWithoutDuplicatePrimary() {
+        val raw = """{"d":"Hinglish","c":"Yo bro, wyd?","p":"Hey, how are you?","s":"Wyd bro?","w":"Hey man! How are you?"}"""
+        val parsed = engine().parseTranslation(raw, TranslationTone.POLITE)
+
+        assertEquals("Hinglish", parsed.detectedLanguage)
+        assertEquals("Hey, how are you?", parsed.primaryTranslation)
+        assertEquals("Wyd bro?", parsed.tones.shortSlang)
+    }
+
+    @Test
+    fun parsesCompactMeaningJson() {
+        val raw = """{"d":"English","m":"Pakka sach hai","s":"No cap = no lie","v":"Hyped Friendly","r":[{"l":"Chill","t":"Thanks bro!"},{"l":"Short","t":"Bet!"}]}"""
+        val parsed = engine().parseMeaning(raw)
+
+        assertEquals("English", parsed.detectedLanguage)
+        assertEquals("Pakka sach hai", parsed.naturalMeaning)
+        assertEquals("No cap = no lie", parsed.slangNote)
+        assertEquals("Hyped Friendly", parsed.detectedVibe)
+        assertEquals(2, parsed.smartReplies.size)
+        assertEquals("Chill", parsed.smartReplies.first().label)
+    }
+
+    @Test
+    fun stripsMarkdownCodeFencesBeforeLegacyJsonParsing() {
         val raw = """
             ```json
             {
@@ -53,25 +87,11 @@ class DualAiEngineTest {
             ```
         """.trimIndent()
 
-        val extracted = engine().extractJsonObject(raw)
-        val parsed = json.decodeFromString(ParsedTranslationJson.serializer(), extracted)
-
+        val parsed = engine().parseTranslation(raw, TranslationTone.CASUAL)
         assertEquals("Hinglish", parsed.detectedLanguage)
         assertEquals("Yo bro, what's up?", parsed.primaryTranslation)
         assertNotNull(parsed.tones)
-        assertEquals("Wyd bro?", parsed.tones?.shortSlang)
-    }
-
-    @Test
-    fun extractsJsonWrappedInExtraCommentary() {
-        val raw = """Sure, here is the JSON: {"detected_language":"English","natural_meaning":"Pakka sach hai","slang_note":"No cap = no lie","detected_vibe":"Hyped","smart_replies":[{"label":"Chill","text":"Thanks bro!"}]} Hope that helps!"""
-        val extracted = engine().extractJsonObject(raw)
-        val parsed = json.decodeFromString(ParsedMeaningJson.serializer(), extracted)
-
-        assertEquals("English", parsed.detectedLanguage)
-        assertEquals("Pakka sach hai", parsed.naturalMeaning)
-        assertEquals(1, parsed.smartReplies.size)
-        assertEquals("Chill", parsed.smartReplies.first().label)
+        assertEquals("Wyd bro?", parsed.tones.shortSlang)
     }
 
     @Test

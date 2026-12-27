@@ -443,6 +443,14 @@ fun HomeScreen(
                             selectedTone = state.selectedTone,
                             onSelectTone = viewModel::selectTone
                         )
+                        if (prefs.ecoModeEnabled) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Eco Mode ON • Ultra-low token 1-tone mode (change in Rules)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.success
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(12.dp))
