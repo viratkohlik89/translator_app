@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +48,7 @@ enum class VibeTab(
     val icon: ImageVector
 ) {
     HOME("home", "Home", Icons.Rounded.Home),
-    APPS("apps", "Apps", Icons.Rounded.Apps),
+    APPS("apps", "Rules", Icons.Rounded.Translate),
     HISTORY("history", "History", Icons.Rounded.History),
     SETTINGS("settings", "Settings", Icons.Rounded.Tune)
 }

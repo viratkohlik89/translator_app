@@ -79,7 +79,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Displays a user-enabled floating translation bubble over whitelisted messaging apps for instant in-place chat translation." />
+                android:value="Displays an always-on user-enabled floating translation bubble over other apps for instant in-place chat translation." />
         </service>
 
         <!-- Accessibility Service (reads/replaces active chat input ONLY when user taps bubble) -->

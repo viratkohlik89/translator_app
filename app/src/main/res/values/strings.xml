@@ -3,12 +3,12 @@
     <string name="app_name">VibeFlow</string>
     <string name="process_text_label">Vibe Meaning</string>
     <string name="accessibility_service_label">VibeFlow Chat Translator</string>
-    <string name="accessibility_service_description">VibeFlow detects which app is open so the floating bubble only appears inside your chosen chat apps. It reads or replaces text in the active message box ONLY when you tap the bubble or choose a smart reply. Sensitive OTP, UPI, phone, and card patterns are blocked locally before reaching any AI engine.</string>
+    <string name="accessibility_service_description">VibeFlow reads or replaces text in the active message box ONLY when you tap the floating bubble or choose a smart reply. Sensitive OTP, UPI, phone, and card patterns are blocked locally before reaching any AI engine.</string>
     <string name="notification_channel_name">Floating Bubble</string>
     <string name="notification_channel_description">Shows a silent persistent control while the VibeFlow floating chat bubble is active.</string>
     <string name="notification_title_active">VibeFlow Bubble Active</string>
     <string name="notification_title_paused">VibeFlow Bubble Paused</string>
-    <string name="notification_text_active">Tap bubble inside chat apps to translate in-place</string>
+    <string name="notification_text_active">Always visible across all apps — tap to translate</string>
     <string name="notification_text_paused">Paused — tap Resume to show floating bubble</string>
     <string name="notification_action_pause">Pause</string>
     <string name="notification_action_resume">Resume</string>

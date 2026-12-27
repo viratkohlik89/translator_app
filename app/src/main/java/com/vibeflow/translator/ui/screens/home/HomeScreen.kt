@@ -213,9 +213,9 @@ fun HomeScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = when {
-                                    !hasOverlay -> "Grant overlay permission to float over chat apps"
-                                    isBubbleRunning -> "Active in ${prefs.whitelistedPackages.size} whitelisted apps"
-                                    else -> "Ready for ${prefs.whitelistedPackages.size} selected chat apps"
+                                    !hasOverlay -> "Grant overlay permission to show floating bubble"
+                                    isBubbleRunning -> "Always visible across all apps • Tap to translate"
+                                    else -> "Toggle on to keep floating bubble visible everywhere"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.textSecondary

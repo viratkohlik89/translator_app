@@ -10,15 +10,13 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.lang.ref.WeakReference
 
 /**
- * Tracks the currently active app package name (for per-app floating bubble visibility)
- * and reads/replaces text inside the currently focused editable chat input node
- * ONLY when triggered by a user tap on the bubble or smart reply chip.
+ * Tracks the currently focused editable chat input node and reads/replaces text
+ * inside it ONLY when triggered by a user tap on the floating bubble or a smart reply chip.
  */
 class ChatTranslateAccessibilityService : AccessibilityService() {
 
     private var lastFocusedEditableNode: WeakReference<AccessibilityNodeInfo>? = null
     private var lastOriginalText: String? = null
-    private var lastPackageName: String? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -28,19 +26,6 @@ class ChatTranslateAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-
-        val pkg = event.packageName?.toString()
-        if (!pkg.isNullOrBlank() && pkg != packageName) {
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-            ) {
-                // Ignore soft keyboard IME package flips so the bubble stays visible while typing.
-                if (!isLikelyImePackage(pkg)) {
-                    lastPackageName = pkg
-                    BubbleStateBridge.updateForegroundPackage(pkg)
-                }
-            }
-        }
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
@@ -128,7 +113,7 @@ class ChatTranslateAccessibilityService : AccessibilityService() {
                 lastFocusedEditableNode = WeakReference(focused)
                 return focused
             }
-            // 2. Fallback: search the window hierarchy for an editable focused node.
+            // 2. Fallback: search the window hierarchy for an editable node.
             val dfsMatch = findEditableRecursive(root)
             if (dfsMatch != null) {
                 lastFocusedEditableNode = WeakReference(dfsMatch)
@@ -147,12 +132,15 @@ class ChatTranslateAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 4. Last resort: inspect interactive windows (useful when an overlay temporarily takes focus).
+        // 4. Last resort: inspect interactive windows (useful when an overlay is showing).
         for (window in windows) {
             val winRoot = window.root ?: continue
-            if (winRoot.packageName?.toString() == packageName) continue
+            val pkg = winRoot.packageName?.toString()
+            if (pkg == packageName) continue
             val winFocused = winRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             if (winFocused != null && winFocused.isEditable) return winFocused
+            val dfsMatch = findEditableRecursive(winRoot)
+            if (dfsMatch != null) return dfsMatch
         }
         return null
     }
@@ -167,16 +155,6 @@ class ChatTranslateAccessibilityService : AccessibilityService() {
             if (found != null) return found
         }
         return null
-    }
-
-    private fun isLikelyImePackage(pkg: String): Boolean {
-        val lower = pkg.lowercase()
-        return lower.contains("inputmethod") ||
-            lower.contains("keyboard") ||
-            lower.contains("gboard") ||
-            lower.contains("swiftkey") ||
-            lower.contains("honeyboard") ||
-            lower == "com.android.systemui"
     }
 
     companion object {

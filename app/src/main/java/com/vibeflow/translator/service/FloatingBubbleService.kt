@@ -39,16 +39,21 @@ import com.vibeflow.translator.ui.overlay.DismissTargetOverlay
 import com.vibeflow.translator.ui.overlay.FloatingOrbContent
 import com.vibeflow.translator.ui.overlay.PostTranslateActionBar
 import com.vibeflow.translator.ui.theme.VibeFlowTheme
+import com.vibeflow.translator.ui.util.FormatUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/**
+ * Persistent always-on floating translation bubble.
+ * Whenever enabled by the user (and not paused from the notification),
+ * the orb stays visible over ALL apps without per-app hiding or whitelist checks.
+ */
 class FloatingBubbleService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -105,7 +110,9 @@ class FloatingBubbleService : Service() {
         startForegroundCompat(isPaused = false)
         BubbleStateBridge.setBubbleServiceRunning(true)
 
-        observeStateChanges()
+        // Show orb immediately on start (never wait on async DataStore or app detection).
+        addOrb()
+        observePreferences()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -121,6 +128,20 @@ class FloatingBubbleService : Service() {
             BubbleNotificationHelper.ACTION_STOP_SERVICE -> {
                 stopAndDisableBubble()
                 return START_NOT_STICKY
+            }
+
+            else -> {
+                // Ensure orb is present & visible whenever the service is started/restarted.
+                if (isPaused) {
+                    isPaused = false
+                    BubbleStateBridge.setBubblePaused(false)
+                    updateNotification()
+                }
+                if (orbContainer == null) {
+                    addOrb()
+                } else {
+                    orbContainer?.visibility = View.VISIBLE
+                }
             }
         }
         return START_STICKY
@@ -161,42 +182,26 @@ class FloatingBubbleService : Service() {
         )
     }
 
-    private fun observeStateChanges() {
+    private fun observePreferences() {
         serviceScope.launch {
-            combine(
-                prefsManager.preferencesFlow,
-                BubbleStateBridge.currentForegroundPackage,
-                BubbleStateBridge.isAccessibilityConnected
-            ) { prefs, fgPackage, a11yConnected ->
-                Triple(prefs, fgPackage, a11yConnected)
-            }.collect { (prefs, fgPackage, a11yConnected) ->
+            prefsManager.preferencesFlow.collect { prefs ->
                 val sizeChanged = currentPrefs.bubbleSize != prefs.bubbleSize
                 currentPrefs = prefs
 
-                val shouldShow = when {
-                    isPaused -> false
-                    !a11yConnected || fgPackage == null -> true // Allow testing even before a11y setup
-                    fgPackage == packageName -> false
-                    prefs.whitelistedPackages.isEmpty() -> true
-                    else -> fgPackage in prefs.whitelistedPackages
-                }
-
-                if (shouldShow) {
-                    if (orbContainer == null) {
-                        addOrb()
-                    } else if (sizeChanged) {
-                        val sizePx = dpToPx(prefs.bubbleSize.sizeDp)
-                        orbParams?.let { params ->
-                            params.width = sizePx
-                            params.height = sizePx
-                            safeUpdateView(orbContainer, params)
-                        }
+                if (orbContainer == null) {
+                    addOrb()
+                } else if (sizeChanged) {
+                    val sizePx = dpToPx(prefs.bubbleSize.sizeDp)
+                    orbParams?.let { params ->
+                        val screenW = resources.displayMetrics.widthPixels
+                        val margin = dpToPx(6)
+                        params.width = sizePx
+                        params.height = sizePx
+                        params.x = if (isDockedRight) screenW - sizePx - margin else margin
+                        safeUpdateView(orbContainer, params)
                     }
-                    orbContainer?.visibility = View.VISIBLE
-                } else {
-                    orbContainer?.visibility = View.GONE
-                    removeActionBar()
                 }
+                updateOrbVisibility()
             }
         }
     }
@@ -206,6 +211,14 @@ class FloatingBubbleService : Service() {
         if (isPaused) removeActionBar()
     }
 
+    /**
+     * Intercepts all touch events at the container level so the child ComposeView
+     * can never swallow drags, taps, or long-presses.
+     */
+    private class InterceptingOrbLayout(context: Context) : FrameLayout(context) {
+        override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean = true
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun addOrb() {
         if (orbContainer != null) return
@@ -213,23 +226,23 @@ class FloatingBubbleService : Service() {
         val sizePx = dpToPx(currentPrefs.bubbleSize.sizeDp)
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
+        val edgeMargin = dpToPx(6)
 
         val params = WindowManager.LayoutParams(
             sizePx,
             sizePx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = screenWidth - sizePx - dpToPx(6)
+            x = screenWidth - sizePx - edgeMargin
             y = (screenHeight * 0.42f).toInt()
         }
 
         val owner = OverlayLifecycleOwner()
-        val container = FrameLayout(this)
+        val container = InterceptingOrbLayout(this)
         val composeView = ComposeView(this).apply {
             owner.attachTo(this)
             setContent {
@@ -293,9 +306,9 @@ class FloatingBubbleService : Service() {
                         showDismissTarget()
                     }
                     if (isDragging) {
-                        val maxX = resources.displayMetrics.widthPixels - params.width
-                        val maxY = resources.displayMetrics.heightPixels - params.height - dpToPx(24)
-                        params.x = (startX + dx.toInt()).coerceIn(-dpToPx(6), maxX + dpToPx(6))
+                        val maxX = (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0)
+                        val maxY = (resources.displayMetrics.heightPixels - params.height - dpToPx(24)).coerceAtLeast(dpToPx(36))
+                        params.x = (startX + dx.toInt()).coerceIn(0, maxX)
                         params.y = (startY + dy.toInt()).coerceIn(dpToPx(36), maxY)
                         safeUpdateView(container, params)
 
@@ -432,14 +445,6 @@ class FloatingBubbleService : Service() {
     private fun wakeUpOrb() {
         idleJob?.cancel()
         isIdle = false
-        val params = orbParams ?: return
-        val container = orbContainer ?: return
-        val screenW = resources.displayMetrics.widthPixels
-        val targetX = if (isDockedRight) screenW - params.width - dpToPx(6) else dpToPx(6)
-        if (abs(params.x - targetX) > 2) {
-            params.x = targetX
-            safeUpdateView(container, params)
-        }
     }
 
     private fun scheduleIdleFade() {
@@ -449,13 +454,6 @@ class FloatingBubbleService : Service() {
             delay(delayMs)
             if (!isLoading && actionBarState == null) {
                 isIdle = true
-                // Tuck gently toward the docked edge so it never blocks chat reading.
-                val params = orbParams ?: return@launch
-                val container = orbContainer ?: return@launch
-                val screenW = resources.displayMetrics.widthPixels
-                val tuck = dpToPx(12)
-                params.x = if (isDockedRight) screenW - params.width + tuck else -tuck
-                safeUpdateView(container, params)
             }
         }
     }
@@ -468,7 +466,7 @@ class FloatingBubbleService : Service() {
         val activeText = a11y?.readActiveInputText()
 
         if (activeText.isNullOrBlank()) {
-            // Empty chat box -> fallback to Clipboard Meaning Card via translucent activity.
+            // Empty chat box (or Accessibility not active) -> open Clipboard Meaning Card.
             launchMeaningModalFromClipboard()
             scheduleIdleFade()
             return
@@ -498,16 +496,16 @@ class FloatingBubbleService : Service() {
                         )
                     } else {
                         triggerPulse(success = false)
+                        FormatUtils.copyToClipboard(
+                            this@FloatingBubbleService,
+                            result.primaryTranslation
+                        )
                         showActionBar(
                             ActionBarState.StatusPill(
                                 message = "Copied — paste into chat box",
                                 isError = false
                             ),
                             autoHideMs = 3_500L
-                        )
-                        com.vibeflow.translator.ui.util.FormatUtils.copyToClipboard(
-                            this@FloatingBubbleService,
-                            result.primaryTranslation
                         )
                     }
                 }
@@ -541,7 +539,12 @@ class FloatingBubbleService : Service() {
     private fun showActionBar(state: ActionBarState, autoHideMs: Long) {
         actionBarState = state
         val orbP = orbParams ?: return
-        val screenW = resources.displayMetrics.widthPixels
+
+        val yPos = if (orbP.y < dpToPx(110)) {
+            orbP.y + orbP.height + dpToPx(8)
+        } else {
+            orbP.y - dpToPx(56)
+        }
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -553,8 +556,7 @@ class FloatingBubbleService : Service() {
         ).apply {
             gravity = if (isDockedRight) Gravity.TOP or Gravity.END else Gravity.TOP or Gravity.START
             x = dpToPx(12)
-            y = (orbP.y - dpToPx(56)).coerceAtLeast(dpToPx(44))
-            if (isDockedRight && x > screenW / 2) x = dpToPx(12)
+            y = yPos.coerceAtLeast(dpToPx(44))
         }
 
         if (actionBarView == null) {

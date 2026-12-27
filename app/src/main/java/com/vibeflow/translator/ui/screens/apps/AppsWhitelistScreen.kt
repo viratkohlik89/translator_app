@@ -1,6 +1,5 @@
 package com.vibeflow.translator.ui.screens.apps
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,22 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -40,22 +32,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vibeflow.translator.data.repository.InstalledAppsRepository
 import com.vibeflow.translator.domain.Languages
 import com.vibeflow.translator.domain.model.ExplanationLanguage
-import com.vibeflow.translator.domain.model.InstalledAppInfo
 import com.vibeflow.translator.ui.components.GlassCard
 import com.vibeflow.translator.ui.components.ToneChipRow
 import com.vibeflow.translator.ui.theme.VibeFlowThemeTokens
@@ -63,16 +51,11 @@ import com.vibeflow.translator.ui.theme.VibeFlowThemeTokens
 @Composable
 fun AppsWhitelistScreen(
     viewModel: AppsWhitelistViewModel,
-    appsRepository: InstalledAppsRepository
+    @Suppress("UNUSED_PARAMETER") appsRepository: InstalledAppsRepository
 ) {
     val tokens = VibeFlowThemeTokens.colors
     val haptic = LocalHapticFeedback.current
-
     val prefs by viewModel.preferences.collectAsState()
-    val query by viewModel.searchQuery.collectAsState()
-    val apps by viewModel.filteredApps.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-
     var langExpanded by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -81,28 +64,67 @@ fun AppsWhitelistScreen(
             .background(tokens.canvas)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column {
                 Text(
-                    text = "Apps & Chat Rules",
+                    text = "Chat Rules",
                     style = MaterialTheme.typography.headlineMedium,
                     color = tokens.textPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Bubble appears only in toggled apps (${prefs.whitelistedPackages.size} enabled)",
+                    text = "Customize translation tone, languages, and privacy protection",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.textSecondary
                 )
             }
         }
 
+        // Always-On Bubble Info Card
+        item {
+            GlassCard(cornerRadius = 20.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = tokens.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Always-On Floating Bubble",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = tokens.textPrimary
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "When switched ON from Home, the bubble stays visible across every app. Drag it down to dismiss or tap Pause in the notification.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.textSecondary
+                        )
+                    }
+                }
+            }
+        }
+
         // Translation Preferences Card
         item {
             GlassCard(cornerRadius = 20.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     // Default Outgoing Tone
                     Column {
                         Text(
@@ -259,170 +281,6 @@ fun AppsWhitelistScreen(
                     }
                 }
             }
-        }
-
-        // Search field
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = viewModel::updateSearch,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = tokens.textMuted
-                    )
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.updateSearch("") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Clear,
-                                contentDescription = "Clear search",
-                                tint = tokens.textMuted
-                            )
-                        }
-                    }
-                },
-                placeholder = { Text("Search installed apps", color = tokens.textMuted) },
-                shape = RoundedCornerShape(100.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = tokens.surface,
-                    unfocusedContainerColor = tokens.surface,
-                    focusedBorderColor = tokens.primary,
-                    unfocusedBorderColor = tokens.cardBorderSolid,
-                    focusedTextColor = tokens.textPrimary,
-                    unfocusedTextColor = tokens.textPrimary
-                )
-            )
-        }
-
-        if (isLoading) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = tokens.primary)
-                }
-            }
-        } else {
-            val chatPresets = apps.filter { it.isChatAppPreset }
-            val otherApps = apps.filter { !it.isChatAppPreset }
-
-            if (chatPresets.isNotEmpty()) {
-                item {
-                    SectionLabel("MESSAGING APPS")
-                }
-                items(chatPresets, key = { "chat_${it.packageName}" }) { app ->
-                    AppToggleRow(
-                        app = app,
-                        appsRepository = appsRepository,
-                        onToggle = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.toggleApp(app.packageName)
-                        }
-                    )
-                }
-            }
-
-            if (otherApps.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    SectionLabel("OTHER APPS")
-                }
-                items(otherApps, key = { "other_${it.packageName}" }) { app ->
-                    AppToggleRow(
-                        app = app,
-                        appsRepository = appsRepository,
-                        onToggle = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.toggleApp(app.packageName)
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    val tokens = VibeFlowThemeTokens.colors
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = tokens.textMuted,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-    )
-}
-
-@Composable
-private fun AppToggleRow(
-    app: InstalledAppInfo,
-    appsRepository: InstalledAppsRepository,
-    onToggle: () -> Unit
-) {
-    val tokens = VibeFlowThemeTokens.colors
-    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, app.packageName) {
-        value = appsRepository.loadAppIcon(app.packageName)
-    }
-
-    GlassCard(
-        cornerRadius = 16.dp,
-        contentPadding = 12.dp,
-        onClick = onToggle
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap!!,
-                    contentDescription = app.appName,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(tokens.surfaceSecondary)
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = app.appName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = app.packageName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Switch(
-                checked = app.isWhitelisted,
-                onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = tokens.primary,
-                    uncheckedTrackColor = tokens.surfaceSecondary
-                )
-            )
         }
     }
 }

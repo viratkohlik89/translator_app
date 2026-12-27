@@ -10,9 +10,6 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object BubbleStateBridge {
 
-    private val _currentForegroundPackage = MutableStateFlow<String?>(null)
-    val currentForegroundPackage: StateFlow<String?> = _currentForegroundPackage.asStateFlow()
-
     private val _isAccessibilityConnected = MutableStateFlow(false)
     val isAccessibilityConnected: StateFlow<Boolean> = _isAccessibilityConnected.asStateFlow()
 
@@ -21,10 +18,6 @@ object BubbleStateBridge {
 
     private val _isBubblePaused = MutableStateFlow(false)
     val isBubblePaused: StateFlow<Boolean> = _isBubblePaused.asStateFlow()
-
-    fun updateForegroundPackage(packageName: String?) {
-        _currentForegroundPackage.value = packageName
-    }
 
     fun setAccessibilityConnected(connected: Boolean) {
         _isAccessibilityConnected.value = connected

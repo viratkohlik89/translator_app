@@ -64,7 +64,7 @@ class OnboardingViewModel(
     }
 
     fun goToStep(step: Int) {
-        _uiState.update { it.copy(step = step.coerceIn(0, 2)) }
+        _uiState.update { it.copy(step = step.coerceIn(0, 1)) }
     }
 
     fun nextStep() {
@@ -72,7 +72,7 @@ class OnboardingViewModel(
         if (current == 0) {
             saveKeysSilently()
         }
-        _uiState.update { it.copy(step = (it.step + 1).coerceAtMost(2)) }
+        _uiState.update { it.copy(step = (it.step + 1).coerceAtMost(1)) }
     }
 
     fun previousStep() {

@@ -7,12 +7,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import com.vibeflow.translator.service.BubbleStateBridge
+import com.vibeflow.translator.service.FloatingBubbleService
 import com.vibeflow.translator.ui.navigation.VibeFlowNavHost
 import com.vibeflow.translator.ui.theme.ObsidianCanvas
 import com.vibeflow.translator.ui.theme.VibeFlowTheme
+import com.vibeflow.translator.ui.util.PermissionUtils
 
 class MainActivity : ComponentActivity() {
 
@@ -34,6 +38,15 @@ class MainActivity : ComponentActivity() {
                 )
             } else {
                 val current = prefs!!
+                // Ensure the always-on bubble resumes cleanly if the user left it enabled.
+                LaunchedEffect(current.bubbleEnabled) {
+                    if (current.bubbleEnabled &&
+                        PermissionUtils.hasOverlayPermission(this@MainActivity) &&
+                        !BubbleStateBridge.isBubbleServiceRunning.value
+                    ) {
+                        FloatingBubbleService.start(this@MainActivity)
+                    }
+                }
                 VibeFlowTheme(
                     themePreference = current.themePreference
                 ) {

@@ -143,7 +143,7 @@ fun OnboardingScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(3) { index ->
+                repeat(2) { index ->
                     val active = index <= state.step
                     Box(
                         modifier = Modifier
@@ -194,7 +194,7 @@ fun OnboardingScreen(
                         onOpenGroqConsole = { PermissionUtils.openUrl(context, "https://console.groq.com/keys") }
                     )
 
-                    1 -> StepPermissions(
+                    else -> StepPermissions(
                         hasOverlay = hasOverlay,
                         hasAccessibility = hasAccessibility,
                         hasNotification = hasNotification,
@@ -208,17 +208,6 @@ fun OnboardingScreen(
                             }
                         }
                     )
-
-                    else -> StepSelectApps(
-                        apps = state.detectedApps,
-                        selectedPackages = state.selectedPackages,
-                        isLoading = state.isLoadingApps,
-                        appsRepository = appsRepository,
-                        onToggle = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.toggleAppSelection(it)
-                        }
-                    )
                 }
             }
         }
@@ -226,13 +215,9 @@ fun OnboardingScreen(
         Spacer(Modifier.height(16.dp))
 
         GradientButton(
-            text = when (state.step) {
-                0 -> "Continue to Permissions"
-                1 -> "Select Chat Apps"
-                else -> "Start Using VibeFlow"
-            },
+            text = if (state.step == 0) "Continue to Permissions" else "Start Using VibeFlow",
             onClick = {
-                if (state.step < 2) viewModel.nextStep()
+                if (state.step == 0) viewModel.nextStep()
                 else viewModel.completeOnboarding(onFinished)
             },
             modifier = Modifier
@@ -514,7 +499,7 @@ private fun StepPermissions(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "VibeFlow only activates inside your chosen chat apps. You can revoke any permission anytime.",
+            text = "Once enabled from Home, the floating bubble stays visible everywhere. You can pause or turn it off anytime.",
             style = MaterialTheme.typography.bodyLarge,
             color = tokens.textSecondary
         )
